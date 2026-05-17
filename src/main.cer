@@ -1,0 +1,81 @@
+struct Vec4 {
+	x: f16,
+	y: f16,
+	z: f16,
+	r: i16,
+}
+
+const CAMERA: &Vec4 = &Vec4 {
+	x: 0.0,
+	y: 25.0,
+	z: 0.0,
+	r: 0,
+}
+
+const FOV: f16 = 48.0;
+const INV_FOV: f16 = 0.02083;
+const HORIZONTAL_CUTOFF: f16 = 3.0;
+
+fn sin(r: i16) -> f16 {
+	cos(r - 16384)
+}
+
+fn floor(f: f16) -> f16 {
+    asm { floor $f }
+    f
+}
+
+fn abs(f: f16) -> f16 {
+    (f alias u16 & 32767) alias f16
+}
+
+fn cos(r: i16) -> f16 {
+	let result = r as f16 * 0.00001526;
+	result = floor(x + 0.25) + result - 0.25;
+	result = (abs(result) - 0.5) * result * 16.0;
+	result
+}
+
+fn get_at(x: f16, y: f16) -> u16 {
+	let x = x as i16 + 480;
+	let y = y as i16 + 480;
+
+	let tile_idx = (x >> 3) | (y >> 3 << 7);
+	let pixel_idx = (x & 7) | ((y & 7) >> 3);
+
+	TILEMAP[tile_idx][pixel_idx]
+}
+
+fn render_map() {
+	asm { mov rd #0; ctx #0 #1 }
+
+	let s = sin(CAMERA.r);
+	let c = -cos(CAMERA.r);
+
+	let y = 64 in for y downto 0 {
+		let r2 = y + 32 in asm { ctx #2 $r2 }
+
+		let inv_iy = CAMERA.y / (y as f16 + HORIZONTAL_CUTOFF) * 48.0;
+		let x = 128 in for x downto 0 {
+		    asm { ctx #1 $x }
+		    let ix = (x - 64) as f16 * INV_FOV;
+
+		    let map_x = (ix * c - s) * inv_iy * CAMERA.x;
+		    let map_z = (ix * s + c) * inv_iy * CAMERA.z;
+		    let color = get_at(map_x, map_z);
+
+		    asm { ctx #3 $color; send }
+		}
+	}
+}
+
+fn main() {
+	loop {
+		render_map();
+		asm { mov rd #0; ctx #0 #2; send }
+		*CAMERA.r = CAMERA.r + 200;
+	}
+}
+
+// TODO: add tilemap
+const TILEMAP: &&u16 = &[];
